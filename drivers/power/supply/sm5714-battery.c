@@ -3,6 +3,7 @@
 #include <linux/bits.h>
 #include <linux/err.h>
 #include <linux/i2c.h>
+#include <linux/iio/consumer.h>
 #include <linux/math.h>
 #include <linux/minmax.h>
 #include <linux/module.h>
@@ -30,6 +31,8 @@
 struct sm5714_fg {
 	struct i2c_client *client;
 	struct mutex lock; /* SRAM read address and data */
+	struct iio_channel *temp;
+	struct power_supply_desc desc;
 };
 
 static int sm5714_fg_read_sram(struct sm5714_fg *fg, u8 addr)
@@ -149,6 +152,19 @@ static int sm5714_fg_get_status(struct sm5714_fg *fg, int *val)
 	return 0;
 }
 
+static int sm5714_fg_get_temp(struct sm5714_fg *fg, int *val)
+{
+	int ret;
+
+	ret = iio_read_channel_processed(fg->temp, val);
+	if (ret < 0)
+		return ret;
+
+	*val /= 100; /* millidegrees to tenths of a degree */
+
+	return 0;
+}
+
 static const enum power_supply_property sm5714_fg_props[] = {
 	POWER_SUPPLY_PROP_STATUS,
 	POWER_SUPPLY_PROP_CAPACITY,
@@ -157,6 +173,7 @@ static const enum power_supply_property sm5714_fg_props[] = {
 	POWER_SUPPLY_PROP_VOLTAGE_OCV,
 	POWER_SUPPLY_PROP_CURRENT_NOW,
 	POWER_SUPPLY_PROP_CURRENT_AVG,
+	POWER_SUPPLY_PROP_TEMP, /* must be last, see sm5714_fg_probe() */
 };
 
 static int sm5714_fg_get_property(struct power_supply *psy,
@@ -180,6 +197,8 @@ static int sm5714_fg_get_property(struct power_supply *psy,
 		return sm5714_fg_get_current(fg, SM5714_FG_SRAM_CURRENT, &val->intval);
 	case POWER_SUPPLY_PROP_CURRENT_AVG:
 		return sm5714_fg_get_current(fg, SM5714_FG_SRAM_CURRENT_AVG, &val->intval);
+	case POWER_SUPPLY_PROP_TEMP:
+		return sm5714_fg_get_temp(fg, &val->intval);
 	default:
 		return -EINVAL;
 	}
@@ -215,10 +234,22 @@ static int sm5714_fg_probe(struct i2c_client *client)
 	if (ret)
 		return ret;
 
+	fg->desc = sm5714_fg_desc;
+
+	fg->temp = devm_iio_channel_get(dev, NULL);
+	if (IS_ERR(fg->temp)) {
+		ret = PTR_ERR(fg->temp);
+		if (ret != -ENODEV)
+			return dev_err_probe(dev, ret, "failed to get temperature channel\n");
+
+		/* The channel is optional, leave out POWER_SUPPLY_PROP_TEMP */
+		fg->desc.num_properties--;
+	}
+
 	psy_cfg.drv_data = fg;
 	psy_cfg.fwnode = dev_fwnode(dev);
 
-	psy = devm_power_supply_register(dev, &sm5714_fg_desc, &psy_cfg);
+	psy = devm_power_supply_register(dev, &fg->desc, &psy_cfg);
 	if (IS_ERR(psy))
 		return dev_err_probe(dev, PTR_ERR(psy), "failed to register power supply\n");
 
@@ -243,3 +274,4 @@ module_i2c_driver(sm5714_fg_driver);
 MODULE_AUTHOR("Nizat Mikayilli <nacht@dxdmail.cc>");
 MODULE_DESCRIPTION("Silicon Mitus SM5714 fuel gauge driver");
 MODULE_LICENSE("GPL");
+MODULE_IMPORT_NS("IIO_CONSUMER");

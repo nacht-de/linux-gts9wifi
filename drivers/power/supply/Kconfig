@@ -266,7 +266,7 @@ config BATTERY_S2MU005
 
 config BATTERY_SM5714
 	tristate "Silicon Mitus SM5714 fuel gauge driver"
-	depends on I2C
+	depends on I2C && IIO
 	help
 	  Say Y to enable support for the fuel gauge of the Silicon Mitus
 	  SM5714, which reports the battery state of charge, voltage and
