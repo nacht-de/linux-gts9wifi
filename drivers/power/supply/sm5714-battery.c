@@ -21,6 +21,7 @@
 #define SM5714_FG_AUX_STAT_CURRENT_X2_5	BIT(10)
 
 #define SM5714_FG_SRAM_SOC		0x00
+#define SM5714_FG_SRAM_OCV		0x01
 #define SM5714_FG_SRAM_VBAT		0x03
 #define SM5714_FG_SRAM_CURRENT		0x05
 #define SM5714_FG_SRAM_VBAT_AVG		0x08
@@ -103,6 +104,26 @@ static int sm5714_fg_get_capacity(struct sm5714_fg *fg, int *val)
 	return 0;
 }
 
+static int sm5714_fg_get_ocv(struct sm5714_fg *fg, int *val)
+{
+	int ret;
+
+	ret = i2c_smbus_read_word_data(fg->client, SM5714_FG_REG_SYSTEM_STATUS);
+	if (ret < 0)
+		return ret;
+
+	if (!(ret & SM5714_FG_SYSTEM_STATUS_INIT))
+		return -ENODATA;
+
+	ret = sm5714_fg_read_sram(fg, SM5714_FG_SRAM_OCV);
+	if (ret < 0)
+		return ret;
+
+	*val = mult_frac(ret, MICRO, 2048);
+
+	return 0;
+}
+
 static int sm5714_fg_get_status(struct sm5714_fg *fg, int *val)
 {
 	int now, avg, capacity, ret;
@@ -133,6 +154,7 @@ static const enum power_supply_property sm5714_fg_props[] = {
 	POWER_SUPPLY_PROP_CAPACITY,
 	POWER_SUPPLY_PROP_VOLTAGE_NOW,
 	POWER_SUPPLY_PROP_VOLTAGE_AVG,
+	POWER_SUPPLY_PROP_VOLTAGE_OCV,
 	POWER_SUPPLY_PROP_CURRENT_NOW,
 	POWER_SUPPLY_PROP_CURRENT_AVG,
 };
@@ -152,6 +174,8 @@ static int sm5714_fg_get_property(struct power_supply *psy,
 		return sm5714_fg_get_voltage(fg, SM5714_FG_SRAM_VBAT, &val->intval);
 	case POWER_SUPPLY_PROP_VOLTAGE_AVG:
 		return sm5714_fg_get_voltage(fg, SM5714_FG_SRAM_VBAT_AVG, &val->intval);
+	case POWER_SUPPLY_PROP_VOLTAGE_OCV:
+		return sm5714_fg_get_ocv(fg, &val->intval);
 	case POWER_SUPPLY_PROP_CURRENT_NOW:
 		return sm5714_fg_get_current(fg, SM5714_FG_SRAM_CURRENT, &val->intval);
 	case POWER_SUPPLY_PROP_CURRENT_AVG:
