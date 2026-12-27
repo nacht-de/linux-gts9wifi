@@ -946,6 +946,18 @@ config CHARGER_SMB347
 	  Say Y to include support for Summit Microelectronics SMB345,
 	  SMB347 or SMB358 Battery Charger.
 
+config CHARGER_SM5714
+	tristate "Silicon Mitus SM5714 charger driver"
+	depends on I2C
+	select REGMAP_I2C
+	help
+	  Say Y to enable support for the battery charger of the Silicon Mitus
+	  SM5714. It gets the voltage, current and temperature of the battery
+	  from the fuel gauge driver (BATTERY_SM5714) and doesn't charge
+	  without it.
+
+	  This driver, if built as a module, will be called sm5714-charger.
+
 config CHARGER_TPS65090
 	tristate "TPS65090 battery charger driver"
 	depends on MFD_TPS65090

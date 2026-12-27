@@ -26380,6 +26380,7 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/power/supply/siliconmitus,sm5714-charger.yaml
 F:	Documentation/devicetree/bindings/power/supply/siliconmitus,sm5714-fuel-gauge.yaml
 F:	drivers/power/supply/sm5714-battery.c
+F:	drivers/power/supply/sm5714-charger.c
 
 SILICON MOTION SM712 FRAME BUFFER DRIVER
 M:	Sudip Mukherjee <sudipm.mukherjee@gmail.com>
