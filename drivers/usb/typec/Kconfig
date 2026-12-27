@@ -117,6 +117,19 @@ config TYPEC_HUSB320
 	  If you choose to build this driver as a dynamically linked module, the
 	  module will be called husb320.ko.
 
+config TYPEC_SM5714
+	tristate "Silicon Mitus SM5714 Type-C controller driver"
+	depends on I2C
+	depends on POWER_SUPPLY
+	select REGMAP_I2C
+	help
+	  Say Y or M here if your system has a Silicon Mitus SM5714 Type-C
+	  controller. If the charger of the SM5714 is connected to it in the
+	  device tree, the charger driver needs this driver.
+
+	  If you choose to build this driver as a dynamically linked module, the
+	  module will be called sm5714.ko.
+
 config TYPEC_STUSB160X
 	tristate "STMicroelectronics STUSB160x Type-C controller driver"
 	depends on USB_ROLE_SWITCH || !USB_ROLE_SWITCH

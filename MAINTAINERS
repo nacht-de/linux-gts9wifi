@@ -26387,6 +26387,7 @@ M:	Nizat Mikayilli <nacht@dxdmail.cc>
 L:	linux-usb@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/usb/siliconmitus,sm5714-typec.yaml
+F:	drivers/usb/typec/sm5714.c
 
 SILICON MOTION SM712 FRAME BUFFER DRIVER
 M:	Sudip Mukherjee <sudipm.mukherjee@gmail.com>
