@@ -899,6 +899,7 @@
 		monitored-battery = <&battery>;
 		pinctrl-0 = <&charger_int_n>;
 		pinctrl-names = "default";
+		power-supplies = <&sm5714_typec>;
 	};
 
 	fuel-gauge@71 {
@@ -906,6 +907,40 @@
 		reg = <0x71>;
 		io-channels = <&pmk8550_vadc ADC5_GEN3_AMUX1_THM_100K_PU(1)>;
 		monitored-battery = <&battery>;
+	};
+};
+
+&i2c_hub_9 {
+	clock-frequency = <400000>;
+
+	status = "okay";
+
+	sm5714_typec: typec@33 {
+		compatible = "siliconmitus,sm5714-typec";
+		reg = <0x33>;
+		interrupts-extended = <&tlmm 133 IRQ_TYPE_LEVEL_LOW>;
+		pinctrl-0 = <&typec_int_n>;
+		pinctrl-names = "default";
+
+		connector {
+			compatible = "usb-c-connector";
+			label = "USB-C";
+			data-role = "dual";
+			power-role = "dual";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					usb_c_hs_in: endpoint {
+						remote-endpoint = <&usb_1_dwc3_hs>;
+					};
+				};
+			};
+		};
 	};
 };
 
@@ -1297,6 +1332,13 @@
 		bias-disable;
 	};
 
+	typec_int_n: typec-int-n-state {
+		pins = "gpio133";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
 	vib_en: vib-en-state {
 		pins = "gpio18";
 		function = "gpio";
@@ -1354,13 +1396,17 @@
 };
 
 /*
- * Type-C is handled by an SM5714 over I2C, which has no upstream driver
- * yet, so keep the DWC3 in peripheral mode.
+ * The 5 V output of the SM5714 isn't supported yet, so keep the DWC3 in
+ * peripheral mode.
  */
 &usb_1 {
 	dr_mode = "peripheral";
 
 	status = "okay";
+};
+
+&usb_1_dwc3_hs {
+	remote-endpoint = <&usb_c_hs_in>;
 };
 
 &usb_1_hsphy {
