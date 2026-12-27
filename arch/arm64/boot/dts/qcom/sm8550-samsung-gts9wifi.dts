@@ -35,8 +35,14 @@
 	battery: battery {
 		compatible = "simple-battery";
 		device-chemistry = "lithium-ion";
+		alert-celsius = <15 42>;
 		charge-full-design-microamp-hours = <8400000>;
+		charge-term-current-microamp = <408000>;
+		constant-charge-current-max-microamp = <3150000>;
+		constant-charge-voltage-max-microvolt = <4440000>;
+		operating-range-celsius = <0 50>;
 		over-voltage-threshold-microvolt = <4520000>;
+		re-charge-voltage-microvolt = <4370000>;
 		voltage-max-design-microvolt = <4440000>;
 	};
 
@@ -884,6 +890,17 @@
 
 	status = "okay";
 
+	charger@49 {
+		compatible = "siliconmitus,sm5714-charger";
+		reg = <0x49>, <0x25>;
+		reg-names = "charger", "muic";
+		interrupts-extended = <&tlmm 176 IRQ_TYPE_LEVEL_LOW>;
+		io-channels = <&pmk8550_vadc ADC5_GEN3_AMUX2_THM_100K_PU(1)>;
+		monitored-battery = <&battery>;
+		pinctrl-0 = <&charger_int_n>;
+		pinctrl-names = "default";
+	};
+
 	fuel-gauge@71 {
 		compatible = "siliconmitus,sm5714-fuel-gauge";
 		reg = <0x71>;
@@ -1180,6 +1197,13 @@
 			function = "gpio";
 			bias-pull-down;
 		};
+	};
+
+	charger_int_n: charger-int-n-state {
+		pins = "gpio176";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
 	};
 
 	cs35l45_gpio_default: cs35l45-gpio-default-state {
