@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/supply/siliconmitus,sm5714-charger.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Silicon Mitus SM5714 battery charger
+
+maintainers:
+  - Nizat Mikayilli <nacht@dxdmail.cc>
+
+description:
+  The Silicon Mitus SM5714 includes a battery charger with a flash LED driver
+  and a MUIC, which detects the type of the USB port. They have separate I2C
+  addresses and share one interrupt with the fuel gauge.
+
+allOf:
+  - $ref: power-supply.yaml#
+
+properties:
+  compatible:
+    const: siliconmitus,sm5714-charger
+
+  reg:
+    items:
+      - description: Charger registers
+      - description: MUIC registers
+
+  reg-names:
+    items:
+      - const: charger
+      - const: muic
+
+  interrupts:
+    maxItems: 1
+
+  io-channels:
+    maxItems: 1
+    description: ADC channel with the temperature of the charger
+
+  monitored-battery:
+    description: |
+      The battery node must have these properties:
+      - alert-celsius
+      - charge-full-design-microamp-hours
+      - charge-term-current-microamp
+      - constant-charge-current-max-microamp
+      - constant-charge-voltage-max-microvolt
+      - operating-range-celsius
+      - over-voltage-threshold-microvolt
+      - re-charge-voltage-microvolt
+
+  power-supplies:
+    maxItems: 1
+    description: USB Type-C controller of the port that supplies the charger
+
+  wakeup-source: true
+
+  usb-otg-vbus-regulator:
+    type: object
+    description: OTG boost regulator.
+    unevaluatedProperties: false
+    $ref: /schemas/regulator/regulator.yaml#
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - monitored-battery
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        charger@49 {
+            compatible = "siliconmitus,sm5714-charger";
+            reg = <0x49>, <0x25>;
+            reg-names = "charger", "muic";
+            interrupts-extended = <&tlmm 176 IRQ_TYPE_LEVEL_LOW>;
+            io-channels = <&adc 1>;
+            monitored-battery = <&battery>;
+            power-supplies = <&typec>;
+        };
+    };
