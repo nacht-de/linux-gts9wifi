@@ -948,7 +948,7 @@ config CHARGER_SMB347
 
 config CHARGER_SM5714
 	tristate "Silicon Mitus SM5714 charger driver"
-	depends on I2C
+	depends on I2C && IIO
 	select REGMAP_I2C
 	help
 	  Say Y to enable support for the battery charger of the Silicon Mitus

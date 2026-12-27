@@ -8,6 +8,7 @@
 #include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/i2c.h>
+#include <linux/iio/consumer.h>
 #include <linux/jiffies.h>
 #include <linux/limits.h>
 #include <linux/minmax.h>
@@ -58,6 +59,8 @@
 #define SM5714_CHG_INPUT_STEP_UA	25000
 #define SM5714_CHG_INPUT_DEFAULT_UA	500000
 #define SM5714_CHG_INPUT_BC12_UA	1500000
+#define SM5714_CHG_INPUT_HOT_UA		1800000
+#define SM5714_CHG_INPUT_MAX_UA		3000000
 
 /* Battery charge current */
 #define SM5714_CHG_CURRENT_STEP_UA	15625
@@ -77,6 +80,8 @@
 
 #define SM5714_CHG_INTERVAL_S		10
 #define SM5714_CHG_TEMP_HYST		19	/* 0.1 degrees Celsius */
+#define SM5714_CHG_CHIP_HOT		80000	/* 0.001 degrees Celsius */
+#define SM5714_CHG_CHIP_HYST		3000	/* 0.001 degrees Celsius */
 #define SM5714_CHG_FULL_MARGIN_UV	50000
 #define SM5714_CHG_MAX_CHARGE		185	/* percent of the design capacity */
 
@@ -86,12 +91,14 @@ struct sm5714_chg {
 	struct regmap *regmap_muic;
 	struct power_supply *psy;
 	struct power_supply_battery_info *info;
+	struct iio_channel *chip_temp;
 	struct delayed_work work;
 	int input_ua;
 	int battery_ua;
 	int charge_uah;	/* since last plugged in, full or discharging */
 	int fault;	/* stays until the cable is unplugged */
 	bool charging;
+	bool chip_hot;
 	int status;
 	int health;
 };
@@ -148,6 +155,7 @@ static int sm5714_chg_get_usb_type(struct sm5714_chg *chg, int *type)
 
 static int sm5714_chg_get_usb_current(struct sm5714_chg *chg, int *current_ua)
 {
+	union power_supply_propval val;
 	int type, ret;
 
 	ret = sm5714_chg_get_usb_type(chg, &type);
@@ -163,6 +171,34 @@ static int sm5714_chg_get_usb_current(struct sm5714_chg *chg, int *current_ua)
 		*current_ua = SM5714_CHG_INPUT_DEFAULT_UA;
 		break;
 	}
+
+	/* Without a USB Type-C controller, only the type of the port counts */
+	ret = power_supply_get_property_from_supplier(chg->psy,
+						      POWER_SUPPLY_PROP_CURRENT_MAX,
+						      &val);
+	if (!ret)
+		*current_ua = clamp(val.intval, *current_ua, SM5714_CHG_INPUT_MAX_UA);
+
+	return 0;
+}
+
+static int sm5714_chg_limit_hot(struct sm5714_chg *chg, int *input_ua)
+{
+	int limit = SM5714_CHG_CHIP_HOT;
+	int temp, ret;
+
+	if (chg->chip_temp) {
+		ret = iio_read_channel_processed(chg->chip_temp, &temp);
+		if (ret < 0)
+			return ret;
+
+		if (chg->chip_hot)
+			limit -= SM5714_CHG_CHIP_HYST;
+		chg->chip_hot = temp >= limit;
+	}
+
+	if (chg->chip_hot)
+		*input_ua = min(*input_ua, SM5714_CHG_INPUT_HOT_UA);
 
 	return 0;
 }
@@ -278,6 +314,10 @@ static int sm5714_chg_update_current(struct sm5714_chg *chg, int temp)
 
 	if (temp > chg->info->temp_alert_min * 10) {
 		ret = sm5714_chg_get_usb_current(chg, &input_ua);
+		if (ret)
+			return ret;
+
+		ret = sm5714_chg_limit_hot(chg, &input_ua);
 		if (ret)
 			return ret;
 	}
@@ -443,6 +483,13 @@ static void sm5714_chg_work(struct work_struct *work)
 			   secs_to_jiffies(SM5714_CHG_INTERVAL_S));
 }
 
+static void sm5714_chg_external_power_changed(struct power_supply *psy)
+{
+	struct sm5714_chg *chg = power_supply_get_drvdata(psy);
+
+	mod_delayed_work(system_freezable_wq, &chg->work, 0);
+}
+
 static int sm5714_chg_get_property(struct power_supply *psy,
 				   enum power_supply_property psp,
 				   union power_supply_propval *val)
@@ -556,6 +603,7 @@ static const struct power_supply_desc sm5714_chg_desc = {
 	.properties = sm5714_chg_props,
 	.num_properties = ARRAY_SIZE(sm5714_chg_props),
 	.get_property = sm5714_chg_get_property,
+	.external_power_changed = sm5714_chg_external_power_changed,
 	.init = sm5714_chg_init,
 };
 
@@ -599,6 +647,16 @@ static int sm5714_chg_probe(struct i2c_client *client)
 	ret = sm5714_chg_stop(chg);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to stop charging\n");
+
+	chg->chip_temp = devm_iio_channel_get(dev, NULL);
+	if (PTR_ERR(chg->chip_temp) == -ENODEV) {
+		/* Use the current for a hot charger if its temperature is unknown */
+		chg->chip_temp = NULL;
+		chg->chip_hot = true;
+	} else if (IS_ERR(chg->chip_temp)) {
+		return dev_err_probe(dev, PTR_ERR(chg->chip_temp),
+				     "failed to get temperature channel\n");
+	}
 
 	muic = i2c_new_ancillary_device(client, "muic", SM5714_MUIC_I2C_ADDR);
 	if (IS_ERR(muic))
@@ -683,3 +741,4 @@ module_i2c_driver(sm5714_chg_driver);
 MODULE_AUTHOR("Nizat Mikayilli <nacht@dxdmail.cc>");
 MODULE_DESCRIPTION("Silicon Mitus SM5714 charger driver");
 MODULE_LICENSE("GPL");
+MODULE_IMPORT_NS("IIO_CONSUMER");
